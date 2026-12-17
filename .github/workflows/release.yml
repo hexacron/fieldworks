@@ -1,20 +1,87 @@
 name: Release
 
-# Push a tag like v2026.10.0 to publish a GitHub Release with both single-file builds attached.
+# Monthly, on the 1st: if main has commits since the last tag, finalize the changelogs (tools/release.py),
+# commit "Release vYYYY.MM.N" to main, tag it and publish a GitHub Release with both single-file builds.
+# Run it by hand from the Actions tab for an extra release. Pushing a tag yourself still publishes that tag
+# as-is (the changelogs are then yours to finalize).
 
 on:
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
 
 jobs:
-  release:
+  cut:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Anything to release?
+        id: check
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$last" ] && [ -z "$(git rev-list "$last..HEAD")" ]; then
+            echo "::notice::No commits since $last; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate and build
+        if: steps.check.outputs.release == 'true'
+        run: |
+          node tools/validate.mjs
+          python3 tools/build.py --site
+      - name: Commit, tag and push
+        id: tag
+        if: steps.check.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python3 tools/release.py)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Release $tag"
+          git tag "$tag"
+          # Atomic: if main moved since checkout, nothing is pushed and the run fails; re-run it.
+          git push --atomic origin HEAD:main "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Pushes made with GITHUB_TOKEN don't trigger workflows; redeploy so the site's build stamp shows the release.
+          gh workflow run pages.yml --ref main
+
+  publish:
+    needs: cut
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.cut.outputs.tag != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || needs.cut.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -23,10 +90,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: node tools/validate.mjs
-      - run: python3 tools/build.py --stamp "${GITHUB_REF_NAME} · $(date -u +%F)" --site-url "${{ vars.SITE_URL || 'https://hexacron.github.io/fieldworks' }}"
+      - run: python3 tools/build.py --stamp "$TAG · $(date -u +%F)" --site-url "${{ vars.SITE_URL || 'https://hexacron.github.io/fieldworks' }}"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/fieldguide.html dist/quarry.html \
-            --title "fieldworks $GITHUB_REF_NAME" --generate-notes
+          gh release create "$TAG" dist/fieldguide.html dist/quarry.html \
+            --title "fieldworks $TAG" --generate-notes

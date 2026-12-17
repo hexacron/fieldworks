@@ -10,7 +10,7 @@ flowchart LR
   T --> E[Review / finish edits in the PR]
   E --> C[CI: validate + build]
   C --> M[Merge to main → site redeploys]
-  M --> R[Monthly: tag a release → single files published]
+  M --> R[Monthly: release workflow tags and publishes the single files]
 ```
 
 ## Cadence
@@ -18,7 +18,7 @@ flowchart LR
 | When | What | Time |
 |---|---|---|
 | **Weekly** (Monday issue) | Review the agent's draft PR and finish what it left for a human: verify due claims, fix links, triage news. Triage new correction / new-entry issues. | ~30 min |
-| **Monthly** | Cut a release (below), even if small. A visible release history is what makes this credible as a living document. | ~10 min |
+| **Monthly** | Automatic: the Release workflow cuts a release on the 1st (below). Skim the release it published. A visible release history is what makes this credible as a living document. | ~2 min |
 | **Quarterly** | Claims verified ≥ 90 days ago come back in the weekly issue automatically; clear them. Review the feed list in `upkeep/watch.json`. | spread over weekly sessions |
 | **Yearly** | Review every `~ … (estimate)` cost figure in quarry; review known gaps in both projects' `docs/maintenance.md` and decide on new layers or archetypes; refresh the social-preview images. | half a day |
 
@@ -95,15 +95,21 @@ Tuning the watch:
 
 ## Releases
 
-Versioning is calendar-based: `vYYYY.MM.N` (e.g. `v2026.10.0`; `N` counts releases within the month).
+Versioning is calendar-based: `vYYYY.MM.N` (e.g. `v2026.10.0`; `N` counts releases within the month). Project changelogs keep their own `X.Y.Z` versions.
 
-1. Make sure `main` is green (CI).
-2. Update `CHANGELOG.md` at the root (and the project changelogs for content changes) under the new version: rename any `## Unreleased` heading to the version and date.
-3. Tag and push:
-   ```sh
-   git tag v2026.11.0 && git push origin v2026.11.0
-   ```
-4. The **Release** workflow builds both single-file HTML files, stamps them with the version and attaches them to a GitHub Release with generated notes.
+The **Release** workflow (`.github/workflows/release.yml`) runs on the 1st of every month at 09:00 UTC. If `main` has commits since the last tag, it:
+1. validates and builds `main`;
+2. runs `tools/release.py`, which picks the next tag and finalizes the changelogs:
+   - root `CHANGELOG.md`: `## Unreleased` becomes `## vYYYY.MM.N — date` (if there is none, it adds a heading saying only content changed);
+   - `fieldguide/` and `quarry/` changelogs: `## Unreleased` becomes the project's next patch version (`0.3.0` → `0.3.1`);
+3. commits `Release vYYYY.MM.N` to `main`, tags it and pushes both;
+4. builds both single-file HTML files stamped with the version and attaches them to a GitHub Release with generated notes, then redeploys the site so its build stamp shows the release.
+
+A month with no commits gets no release. Keep logging changes under `## Unreleased`. For a minor or major project bump, rename that project's `## Unreleased` heading to the version yourself before the 1st; a heading that is already versioned is left alone.
+
+Extra release: Actions → **Release** → Run workflow. Manual tag: finalize the changelogs, then `git tag vYYYY.MM.N && git push origin vYYYY.MM.N`; the workflow publishes that tag as-is.
+
+The workflow pushes to `main` with the Actions token. If you add branch protection to `main`, allow GitHub Actions to bypass it, or the release fails at the push.
 
 The website redeploys on every push to `main`. Release tags only drive the downloadable files and the release history.
 
@@ -140,5 +146,6 @@ Capture each at 1680×882 (or any 1.905 aspect ratio) without the build stamp, t
 | `node tools/validate.mjs [--index dist/index.json]` | Validate both catalogues, the claims register and upkeep config; optionally write the entity index used by upkeep. Exit 1 on errors. |
 | `python3 tools/build.py [--site] [--stamp TEXT] [--site-url URL]` | Single-file bundles into `dist/`; with `--site`, the full website into `_site/`. |
 | `python3 tools/upkeep.py claims\|links\|watch\|report [--days N] [--out FILE]` | The weekly checks, individually or as one report. |
+| `python3 tools/release.py` | Finalize the changelogs for the next `vYYYY.MM.N` and print the tag (the Release workflow commits, tags and pushes). |
 
 All tools use only Node 18+ / Python 3.9+ standard libraries.
