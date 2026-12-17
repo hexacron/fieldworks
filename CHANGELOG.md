@@ -2,7 +2,7 @@
 
 Repository-level changes: site, tooling and maintenance. Content changes are logged per project in [`fieldguide/CHANGELOG.md`](fieldguide/CHANGELOG.md) and [`quarry/CHANGELOG.md`](quarry/CHANGELOG.md). Releases use calendar versions, `vYYYY.MM.N`.
 
-## Unreleased
+## v2026.12.0 — 2026-12-17
 
 - **Fieldguide 3D graph visualization:** upgraded the ecosystem network map with interactive 3D perspective orbit, continuous auto-rotation, switchable 3D layouts (Ecosystem Ring with hub elevation, 3D Strata Stack, 3D Constellation), live 3D orientation gizmo with camera presets, shortest-path BFS tracing, 1-hop/2-hop neighborhood isolation, hub/degree threshold filtering, multi-dimension color encodings (layer, access model, workflow stage), and SVG/PNG snapshot export. Runs completely offline with zero external dependencies.
 

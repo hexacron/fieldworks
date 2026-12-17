@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-17
 
 - `p_copernicus`: notes that the EU releases Sentinel imagery over some conflict areas with a 24-hour delay on security grounds (Gaza, parts of the West Bank and the Eastern Mediterranean since March 2026, as reported by Bellingcat).
 
